@@ -4,16 +4,56 @@
 <h2 class="mb-4">Dashboard</h2>
 
 <div class="row g-3">
-    <div class="col-sm-6 col-lg-4">
+    {% for label, number in [('Total Tasks', stats.total), ('Pending', stats.pending), ('Completed', stats.completed), ('Overdue', overdue)] %}
+    <div class="col-6 col-lg-3">
         <div class="card p-3">
-            <span>Subjects</span>
-            <span class="stat-number">{{ subject_count }}</span>
+            <span>{{ label }}</span>
+            <span class="stat-number">{{ number }}</span>
         </div>
     </div>
-    <div class="col-sm-6 col-lg-4">
-        <div class="card p-3">
-            <span>Total Tasks</span>
-            <span class="stat-number">{{ task_count }}</span>
+    {% endfor %}
+</div>
+
+<div class="card p-3 my-3">
+    <p class="mb-2">Study progress: {{ progress }}% completed</p>
+    <div class="progress">
+        <div class="progress-bar bg-success" style="width: {{ progress }}%"></div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <h5>Today's Tasks</h5>
+            {% for task in today_tasks %}
+                <p class="mb-1">{{ task.title }} <span class="text-muted small">({{ task.status }})</span></p>
+            {% else %}
+                <p class="text-muted">Nothing due today.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <h5>Upcoming Deadlines</h5>
+            {% for task in upcoming %}
+                <p class="mb-1">{{ task.title }} <span class="text-muted small">{{ task.due_date }}</span></p>
+            {% else %}
+                <p class="text-muted">No deadlines in the next 7 days.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <h5>Recent Activity</h5>
+            {% for task in recent %}
+                <p class="mb-1">
+                    {% if task.created_at == task.updated_at %}Added{% else %}Updated{% endif %}: {{ task.title }}
+                </p>
+            {% else %}
+                <p class="text-muted">No activity yet.</p>
+            {% endfor %}
         </div>
     </div>
 </div>

@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import date, time
+from datetime import date, time, timedelta
 
 from flask import Flask, render_template, request, redirect, url_for, flash, abort
 from flask_wtf.csrf import CSRFProtect, CSRFError
@@ -22,9 +22,53 @@ STATUSES = ["Pending", "Completed"]
 @app.route("/")
 def dashboard():
     db = get_db()
-    subject_count = db.execute("SELECT COUNT(*) FROM subjects").fetchone()[0]
-    task_count = db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
-    return render_template("dashboard.html", subject_count=subject_count, task_count=task_count)
+    today = date.today()
+    today_text = today.isoformat()
+    next_week = (today + timedelta(days=7)).isoformat()
+
+    stats = db.execute("""
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(status = 'Pending'), 0) AS pending,
+               COALESCE(SUM(status = 'Completed'), 0) AS completed
+        FROM tasks
+    """).fetchone()
+
+    # Percentage of tasks completed
+    progress = 0
+    if stats["total"] > 0:
+        progress = round(stats["completed"] * 100 / stats["total"])
+
+    overdue = db.execute(
+        "SELECT COUNT(*) FROM tasks WHERE status = 'Pending' AND due_date < ?",
+        (today_text,),
+    ).fetchone()[0]
+
+    today_tasks = db.execute(
+        "SELECT title, status FROM tasks WHERE due_date = ? ORDER BY status DESC",
+        (today_text,),
+    ).fetchall()
+
+    # Pending tasks due in the next 7 days
+    upcoming = db.execute(
+        """SELECT title, due_date FROM tasks
+           WHERE status = 'Pending' AND due_date > ? AND due_date <= ?
+           ORDER BY due_date""",
+        (today_text, next_week),
+    ).fetchall()
+
+    recent = db.execute(
+        "SELECT title, created_at, updated_at FROM tasks ORDER BY updated_at DESC LIMIT 5"
+    ).fetchall()
+
+    return render_template(
+        "dashboard.html",
+        stats=stats,
+        progress=progress,
+        overdue=overdue,
+        today_tasks=today_tasks,
+        upcoming=upcoming,
+        recent=recent,
+    )
 
 
 # ---------- Tasks ----------
