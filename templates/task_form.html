@@ -1,0 +1,32 @@
+<form method="post" class="card p-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <label class="form-label">Title</label>
+    <input type="text" name="title" class="form-control mb-3" value="{{ task.title or '' }}" maxlength="150" required>
+
+    <label class="form-label">Description</label>
+    <textarea name="description" class="form-control mb-3" rows="3" maxlength="1000">{{ task.description or '' }}</textarea>
+
+    <label class="form-label">Subject</label>
+    <select name="subject_id" class="form-select mb-3">
+        <option value="">No subject</option>
+        {% for subject in subjects %}
+        <option value="{{ subject.id }}" {% if subject.id == task.subject_id %}selected{% endif %}>{{ subject.name }}</option>
+        {% endfor %}
+    </select>
+
+    <label class="form-label">Due date</label>
+    <input type="date" name="due_date" class="form-control mb-3" value="{{ task.due_date or '' }}" required>
+
+    <label class="form-label">Priority</label>
+    <select name="priority" class="form-select mb-3">
+        {% for level in ['High', 'Medium', 'Low'] %}
+        <option {% if level == (task.priority or 'Medium') %}selected{% endif %}>{{ level }}</option>
+        {% endfor %}
+    </select>
+
+    <div>
+        <button class="btn btn-primary">Save Task</button>
+        <a href="{{ url_for('tasks') }}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+</form>

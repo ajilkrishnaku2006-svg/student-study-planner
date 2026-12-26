@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import date
 
 from flask import Flask, render_template, request, redirect, url_for, flash, abort
 from flask_wtf.csrf import CSRFProtect, CSRFError
@@ -13,6 +14,8 @@ csrf = CSRFProtect(app)
 app.teardown_appcontext(close_db)
 init_db()
 
+PRIORITIES = ["High", "Medium", "Low"]
+
 
 # ---------- Dashboard ----------
 @app.route("/")
@@ -21,6 +24,121 @@ def dashboard():
     subject_count = db.execute("SELECT COUNT(*) FROM subjects").fetchone()[0]
     task_count = db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
     return render_template("dashboard.html", subject_count=subject_count, task_count=task_count)
+
+
+# ---------- Tasks ----------
+def get_subjects():
+    return get_db().execute("SELECT id, name FROM subjects ORDER BY name").fetchall()
+
+
+def get_task(task_id):
+    task = get_db().execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if task is None:
+        abort(404)
+    return task
+
+
+# Read the form and check it
+def read_task_form():
+    data = {
+        "title": request.form.get("title", "").strip(),
+        "description": request.form.get("description", "").strip(),
+        "subject_id": request.form.get("subject_id", type=int),
+        "due_date": request.form.get("due_date", ""),
+        "priority": request.form.get("priority", ""),
+    }
+    error = None
+
+    if not data["title"]:
+        error = "Please enter a task title."
+    elif len(data["title"]) > 150 or len(data["description"]) > 1000:
+        error = "The title or description is too long."
+    elif data["priority"] not in PRIORITIES:
+        error = "Please choose a priority."
+    elif data["subject_id"] is not None and data["subject_id"] not in [s["id"] for s in get_subjects()]:
+        error = "That subject no longer exists."
+    else:
+        try:
+            data["due_date"] = date.fromisoformat(data["due_date"]).isoformat()
+        except ValueError:
+            error = "Please choose a valid due date."
+
+    return data, error
+
+
+@app.route("/tasks")
+def tasks():
+    # Pending tasks first, then by due date
+    rows = get_db().execute("""
+        SELECT tasks.*, subjects.name AS subject_name
+        FROM tasks
+        LEFT JOIN subjects ON subjects.id = tasks.subject_id
+        ORDER BY tasks.status DESC, tasks.due_date
+    """).fetchall()
+    return render_template("tasks.html", tasks=rows)
+
+
+@app.route("/tasks/add", methods=["GET", "POST"])
+def add_task():
+    task = {}
+    if request.method == "POST":
+        task, error = read_task_form()
+        if error:
+            flash(error, "danger")
+        else:
+            db = get_db()
+            db.execute(
+                "INSERT INTO tasks (title, description, subject_id, due_date, priority) VALUES (?, ?, ?, ?, ?)",
+                (task["title"], task["description"], task["subject_id"], task["due_date"], task["priority"]),
+            )
+            db.commit()
+            flash("Task added.", "success")
+            return redirect(url_for("tasks"))
+    return render_template("add_task.html", task=task, subjects=get_subjects())
+
+
+@app.route("/tasks/<int:task_id>/edit", methods=["GET", "POST"])
+def edit_task(task_id):
+    task = get_task(task_id)
+    if request.method == "POST":
+        task, error = read_task_form()
+        if error:
+            flash(error, "danger")
+        else:
+            db = get_db()
+            db.execute(
+                """UPDATE tasks SET title = ?, description = ?, subject_id = ?, due_date = ?,
+                   priority = ?, updated_at = datetime('now', 'localtime') WHERE id = ?""",
+                (task["title"], task["description"], task["subject_id"], task["due_date"], task["priority"], task_id),
+            )
+            db.commit()
+            flash("Task updated.", "success")
+            return redirect(url_for("tasks"))
+    return render_template("edit_task.html", task=task, subjects=get_subjects())
+
+
+@app.route("/tasks/<int:task_id>/toggle", methods=["POST"])
+def toggle_task(task_id):
+    get_task(task_id)
+    db = get_db()
+    db.execute(
+        """UPDATE tasks SET status = CASE status WHEN 'Pending' THEN 'Completed' ELSE 'Pending' END,
+           updated_at = datetime('now', 'localtime') WHERE id = ?""",
+        (task_id,),
+    )
+    db.commit()
+    flash("Task status changed.", "success")
+    return redirect(url_for("tasks"))
+
+
+@app.route("/tasks/<int:task_id>/delete", methods=["POST"])
+def delete_task(task_id):
+    get_task(task_id)
+    db = get_db()
+    db.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    db.commit()
+    flash("Task deleted.", "success")
+    return redirect(url_for("tasks"))
 
 
 # ---------- Subjects ----------
