@@ -6,10 +6,12 @@ from flask_wtf.csrf import CSRFProtect, CSRFError
 
 from config import SECRET_KEY
 from database import get_db, close_db, init_db
+from auth import auth
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = SECRET_KEY
 csrf = CSRFProtect(app)
+app.register_blueprint(auth)
 
 app.teardown_appcontext(close_db)
 init_db()
