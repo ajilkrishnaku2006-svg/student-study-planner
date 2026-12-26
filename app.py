@@ -15,6 +15,7 @@ app.teardown_appcontext(close_db)
 init_db()
 
 PRIORITIES = ["High", "Medium", "Low"]
+STATUSES = ["Pending", "Completed"]
 
 
 # ---------- Dashboard ----------
@@ -68,14 +69,42 @@ def read_task_form():
 
 @app.route("/tasks")
 def tasks():
-    # Pending tasks first, then by due date
-    rows = get_db().execute("""
+    # Read the search and filter choices from the URL
+    filters = {
+        "q": request.args.get("q", "").strip(),
+        "subject": request.args.get("subject", type=int),
+        "priority": request.args.get("priority", ""),
+        "status": request.args.get("status", ""),
+        "sort": request.args.get("sort", "soonest"),
+    }
+
+    query = """
         SELECT tasks.*, subjects.name AS subject_name
         FROM tasks
         LEFT JOIN subjects ON subjects.id = tasks.subject_id
-        ORDER BY tasks.status DESC, tasks.due_date
-    """).fetchall()
-    return render_template("tasks.html", tasks=rows)
+        WHERE 1 = 1
+    """
+    values = []
+
+    if filters["q"]:
+        query += " AND tasks.title LIKE ?"
+        values.append("%" + filters["q"] + "%")
+    if filters["subject"] is not None:
+        query += " AND tasks.subject_id = ?"
+        values.append(filters["subject"])
+    if filters["priority"] in PRIORITIES:
+        query += " AND tasks.priority = ?"
+        values.append(filters["priority"])
+    if filters["status"] in STATUSES:
+        query += " AND tasks.status = ?"
+        values.append(filters["status"])
+
+    # Only these two fixed values can be added to the query
+    order = "DESC" if filters["sort"] == "latest" else "ASC"
+    query += " ORDER BY tasks.due_date " + order
+
+    rows = get_db().execute(query, values).fetchall()
+    return render_template("tasks.html", tasks=rows, filters=filters, subjects=get_subjects())
 
 
 @app.route("/tasks/add", methods=["GET", "POST"])

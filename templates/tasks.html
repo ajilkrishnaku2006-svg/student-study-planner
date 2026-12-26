@@ -6,9 +6,51 @@
     <a href="{{ url_for('add_task') }}" class="btn btn-primary">Add Task</a>
 </div>
 
+<form method="get" class="card p-3 mb-4">
+    <div class="row g-2">
+        <div class="col-12">
+            <input type="text" name="q" class="form-control" placeholder="Search by title" value="{{ filters.q }}">
+        </div>
+        <div class="col-md-3">
+            <select name="subject" class="form-select">
+                <option value="">All subjects</option>
+                {% for subject in subjects %}
+                <option value="{{ subject.id }}" {% if subject.id == filters.subject %}selected{% endif %}>{{ subject.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select name="priority" class="form-select">
+                <option value="">All priorities</option>
+                {% for level in ['High', 'Medium', 'Low'] %}
+                <option {% if level == filters.priority %}selected{% endif %}>{{ level }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select name="status" class="form-select">
+                <option value="">All statuses</option>
+                {% for status in ['Pending', 'Completed'] %}
+                <option {% if status == filters.status %}selected{% endif %}>{{ status }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select name="sort" class="form-select">
+                                <option value="soonest">Soonest first</option>
+                <option value="latest" {% if filters.sort == 'latest' %}selected{% endif %}>Latest first</option>
+            </select>
+        </div>
+    </div>
+    <div class="mt-2">
+        <button class="btn btn-primary">Apply</button>
+        <a href="{{ url_for('tasks') }}" class="btn btn-outline-secondary">Clear</a>
+    </div>
+</form>
+
 {% for task in tasks %}
 {% set colour = {'High': 'danger', 'Medium': 'warning', 'Low': 'success'}[task.priority] %}
-<div class="card p-3 mb-3 border-start border-4 border-{{ colour }}">
+<div class="card p-3 mb-3 shadow-sm border-0 border-start border-4 border-{{ colour }}">
     <h5 class="{% if task.status == 'Completed' %}text-decoration-line-through text-muted{% endif %}">{{ task.title }}</h5>
     <p class="mb-2">{{ task.description }}</p>
     <p class="small text-muted mb-2">
@@ -34,6 +76,6 @@
     </div>
 </div>
 {% else %}
-<p>No tasks yet. Click "Add Task" to create one.</p>
+<p>No tasks found.</p>
 {% endfor %}
 {% endblock %}
