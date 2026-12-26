@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2 class="mb-4">Subjects</h2>
+
+<div class="card p-3 mb-4">
+    <form method="post" action="{{ url_for('add_subject') }}" class="d-flex gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="text" name="name" class="form-control" placeholder="New subject name" maxlength="100" required>
+        <button class="btn btn-primary">Add</button>
+    </form>
+</div>
+
+<div class="card p-3">
+    {% if subjects %}
+        {% for subject in subjects %}
+        <div class="d-flex flex-wrap gap-2 align-items-center border-bottom py-2">
+            <form method="post" action="{{ url_for('edit_subject', subject_id=subject.id) }}" class="d-flex gap-2 flex-grow-1">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="name" class="form-control" value="{{ subject.name }}" maxlength="100" required>
+                <button class="btn btn-outline-primary">Save</button>
+            </form>
+
+            <span class="badge text-bg-secondary">{{ subject.task_count }} task(s)</span>
+
+            <form method="post" action="{{ url_for('delete_subject', subject_id=subject.id) }}" class="delete-form"
+                  data-message="Delete this subject? Its tasks and study sessions will be kept without a subject.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-outline-danger">Delete</button>
+            </form>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p class="mb-0">No subjects yet. Add your first one above.</p>
+    {% endif %}
+</div>
+{% endblock %}

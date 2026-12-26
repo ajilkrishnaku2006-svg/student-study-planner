@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2 class="mb-4">Dashboard</h2>
+
+<div class="row g-3">
+    <div class="col-sm-6 col-lg-4">
+        <div class="card p-3">
+            <span>Subjects</span>
+            <span class="stat-number">{{ subject_count }}</span>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-4">
+        <div class="card p-3">
+            <span>Total Tasks</span>
+            <span class="stat-number">{{ task_count }}</span>
+        </div>
+    </div>
+</div>
+{% endblock %}
