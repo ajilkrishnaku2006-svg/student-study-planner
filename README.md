@@ -56,6 +56,7 @@ Open http://127.0.0.1:5000 in your browser.
 ![Tasks](screenshots/tasks.png)
 ![Study Planner](screenshots/planner.png)
 ![Subjects](screenshots/subjects.png)
+![Login](screenshots/login.png)
 
 ## Future Improvements
 - Deadline reminders
