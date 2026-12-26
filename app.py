@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import date, time, timedelta
 
-from flask import Flask, render_template, request, redirect, url_for, flash, abort
+from flask import Flask, render_template, request, redirect, url_for, flash, abort, session
 from flask_wtf.csrf import CSRFProtect, CSRFError
 
 from config import SECRET_KEY
@@ -20,6 +20,11 @@ PRIORITIES = ["High", "Medium", "Low"]
 STATUSES = ["Pending", "Completed"]
 
 
+# ID of the logged-in user
+def user_id():
+    return session["user_id"]
+
+
 # ---------- Dashboard ----------
 @app.route("/")
 def dashboard():
@@ -32,8 +37,8 @@ def dashboard():
         SELECT COUNT(*) AS total,
                COALESCE(SUM(status = 'Pending'), 0) AS pending,
                COALESCE(SUM(status = 'Completed'), 0) AS completed
-        FROM tasks
-    """).fetchone()
+        FROM tasks WHERE user_id = ?
+    """, (user_id(),)).fetchone()
 
     # Percentage of tasks completed
     progress = 0
@@ -41,25 +46,26 @@ def dashboard():
         progress = round(stats["completed"] * 100 / stats["total"])
 
     overdue = db.execute(
-        "SELECT COUNT(*) FROM tasks WHERE status = 'Pending' AND due_date < ?",
-        (today_text,),
+        "SELECT COUNT(*) FROM tasks WHERE user_id = ? AND status = 'Pending' AND due_date < ?",
+        (user_id(), today_text),
     ).fetchone()[0]
 
     today_tasks = db.execute(
-        "SELECT title, status FROM tasks WHERE due_date = ? ORDER BY status DESC",
-        (today_text,),
+        "SELECT title, status FROM tasks WHERE user_id = ? AND due_date = ? ORDER BY status DESC",
+        (user_id(), today_text),
     ).fetchall()
 
     # Pending tasks due in the next 7 days
     upcoming = db.execute(
         """SELECT title, due_date FROM tasks
-           WHERE status = 'Pending' AND due_date > ? AND due_date <= ?
+           WHERE user_id = ? AND status = 'Pending' AND due_date > ? AND due_date <= ?
            ORDER BY due_date""",
-        (today_text, next_week),
+        (user_id(), today_text, next_week),
     ).fetchall()
 
     recent = db.execute(
-        "SELECT title, created_at, updated_at FROM tasks ORDER BY updated_at DESC LIMIT 5"
+        "SELECT title, created_at, updated_at FROM tasks WHERE user_id = ? ORDER BY updated_at DESC LIMIT 5",
+        (user_id(),),
     ).fetchall()
 
     return render_template(
@@ -75,11 +81,16 @@ def dashboard():
 
 # ---------- Tasks ----------
 def get_subjects():
-    return get_db().execute("SELECT id, name FROM subjects ORDER BY name").fetchall()
+    return get_db().execute(
+        "SELECT id, name FROM subjects WHERE user_id = ? ORDER BY name", (user_id(),)
+    ).fetchall()
 
 
+# Only returns the task if it belongs to this user
 def get_task(task_id):
-    task = get_db().execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    task = get_db().execute(
+        "SELECT * FROM tasks WHERE id = ? AND user_id = ?", (task_id, user_id())
+    ).fetchone()
     if task is None:
         abort(404)
     return task
@@ -128,9 +139,9 @@ def tasks():
         SELECT tasks.*, subjects.name AS subject_name
         FROM tasks
         LEFT JOIN subjects ON subjects.id = tasks.subject_id
-        WHERE 1 = 1
+        WHERE tasks.user_id = ?
     """
-    values = []
+    values = [user_id()]
 
     if filters["q"]:
         query += " AND tasks.title LIKE ?"
@@ -163,8 +174,8 @@ def add_task():
         else:
             db = get_db()
             db.execute(
-                "INSERT INTO tasks (title, description, subject_id, due_date, priority) VALUES (?, ?, ?, ?, ?)",
-                (task["title"], task["description"], task["subject_id"], task["due_date"], task["priority"]),
+                "INSERT INTO tasks (user_id, title, description, subject_id, due_date, priority) VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id(), task["title"], task["description"], task["subject_id"], task["due_date"], task["priority"]),
             )
             db.commit()
             flash("Task added.", "success")
@@ -218,7 +229,9 @@ def delete_task(task_id):
 
 # ---------- Study Planner ----------
 def get_session(session_id):
-    item = get_db().execute("SELECT * FROM study_sessions WHERE id = ?", (session_id,)).fetchone()
+    item = get_db().execute(
+        "SELECT * FROM study_sessions WHERE id = ? AND user_id = ?", (session_id, user_id())
+    ).fetchone()
     if item is None:
         abort(404)
     return item
@@ -263,8 +276,8 @@ def study_planner():
         else:
             db = get_db()
             db.execute(
-                "INSERT INTO study_sessions (subject_id, topic, study_date, start_time, end_time) VALUES (?, ?, ?, ?, ?)",
-                (item["subject_id"], item["topic"], item["study_date"], item["start_time"], item["end_time"]),
+                "INSERT INTO study_sessions (user_id, subject_id, topic, study_date, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id(), item["subject_id"], item["topic"], item["study_date"], item["start_time"], item["end_time"]),
             )
             db.commit()
             flash("Study session added.", "success")
@@ -274,8 +287,9 @@ def study_planner():
         SELECT study_sessions.*, subjects.name AS subject_name
         FROM study_sessions
         LEFT JOIN subjects ON subjects.id = study_sessions.subject_id
+        WHERE study_sessions.user_id = ?
         ORDER BY study_date, start_time
-    """).fetchall()
+    """, (user_id(),)).fetchall()
 
     today = date.today().isoformat()
     upcoming = [row for row in rows if row["study_date"] >= today]
@@ -321,9 +335,10 @@ def subjects():
         SELECT subjects.id, subjects.name, COUNT(tasks.id) AS task_count
         FROM subjects
         LEFT JOIN tasks ON tasks.subject_id = subjects.id
+        WHERE subjects.user_id = ?
         GROUP BY subjects.id
         ORDER BY subjects.name
-    """).fetchall()
+    """, (user_id(),)).fetchall()
     return render_template("subjects.html", subjects=rows)
 
 
@@ -344,7 +359,7 @@ def add_subject():
     if valid_subject_name(name):
         try:
             db = get_db()
-            db.execute("INSERT INTO subjects (name) VALUES (?)", (name,))
+            db.execute("INSERT INTO subjects (user_id, name) VALUES (?, ?)", (user_id(), name))
             db.commit()
             flash("Subject added.", "success")
         except sqlite3.IntegrityError:
@@ -358,7 +373,9 @@ def edit_subject(subject_id):
     if valid_subject_name(name):
         try:
             db = get_db()
-            result = db.execute("UPDATE subjects SET name = ? WHERE id = ?", (name, subject_id))
+            result = db.execute(
+                "UPDATE subjects SET name = ? WHERE id = ? AND user_id = ?", (name, subject_id, user_id())
+            )
             db.commit()
             if result.rowcount == 0:
                 abort(404)
@@ -371,7 +388,7 @@ def edit_subject(subject_id):
 @app.route("/subjects/<int:subject_id>/delete", methods=["POST"])
 def delete_subject(subject_id):
     db = get_db()
-    result = db.execute("DELETE FROM subjects WHERE id = ?", (subject_id,))
+    result = db.execute("DELETE FROM subjects WHERE id = ? AND user_id = ?", (subject_id, user_id()))
     db.commit()
     if result.rowcount == 0:
         abort(404)

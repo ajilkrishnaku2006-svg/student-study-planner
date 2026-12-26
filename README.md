@@ -9,6 +9,7 @@ A simple web app that helps students manage assignments and plan study sessions.
 - Manage subjects
 - Schedule study sessions
 - Works on desktop and mobile screens
+- Register and log in, with separate data for each user.
 
 ## Technologies Used
 Python, Flask, SQLite, HTML, CSS, JavaScript, Bootstrap 5
@@ -57,7 +58,6 @@ Open http://127.0.0.1:5000 in your browser.
 ![Subjects](screenshots/subjects.png)
 
 ## Future Improvements
-- User login
 - Deadline reminders
 - Calendar view
 - Progress charts
