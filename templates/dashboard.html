@@ -16,9 +16,7 @@
 
 <div class="card p-3 my-3">
     <p class="mb-2">Study progress: {{ progress }}% completed</p>
-    <div class="progress">
-        <div class="progress-bar bg-success" style="width: {{ progress }}%"></div>
-    </div>
+    <progress class="w-100" value="{{ progress }}" max="100"></progress>
 </div>
 
 <div class="row g-3">
