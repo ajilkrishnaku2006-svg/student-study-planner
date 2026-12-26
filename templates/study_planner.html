@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2 class="mb-4">Study Planner</h2>
+
+{% if subjects %}
+    {% include "session_form.html" %}
+{% else %}
+    <p>Please <a href="{{ url_for('subjects') }}">add a subject</a> first.</p>
+{% endif %}
+
+{% for heading, rows in [('Upcoming sessions', upcoming), ('Past sessions', past)] %}
+<h4>{{ heading }}</h4>
+    {% for s in rows %}
+    <div class="card p-3 mb-2">
+        <h5>{{ s.topic }}</h5>
+        <p class="small text-muted mb-2">{{ s.subject_name or 'No subject' }} | {{ s.study_date }} | {{ s.start_time }} to {{ s.end_time }}</p>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('edit_session', session_id=s.id) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+            <form method="post" action="{{ url_for('delete_session', session_id=s.id) }}" class="delete-form" data-message="Delete this study session?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-danger">Delete</button>
+            </form>
+        </div>
+    </div>
+    {% else %}
+    <p class="text-muted">None yet.</p>
+    {% endfor %}
+{% endfor %}
+{% endblock %}

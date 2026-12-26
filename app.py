@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import date
+from datetime import date, time
 
 from flask import Flask, render_template, request, redirect, url_for, flash, abort
 from flask_wtf.csrf import CSRFProtect, CSRFError
@@ -168,6 +168,103 @@ def delete_task(task_id):
     db.commit()
     flash("Task deleted.", "success")
     return redirect(url_for("tasks"))
+
+
+# ---------- Study Planner ----------
+def get_session(session_id):
+    item = get_db().execute("SELECT * FROM study_sessions WHERE id = ?", (session_id,)).fetchone()
+    if item is None:
+        abort(404)
+    return item
+
+
+def read_session_form():
+    data = {
+        "subject_id": request.form.get("subject_id", type=int),
+        "topic": request.form.get("topic", "").strip(),
+        "study_date": request.form.get("study_date", ""),
+        "start_time": request.form.get("start_time", ""),
+        "end_time": request.form.get("end_time", ""),
+    }
+    error = None
+
+    if data["subject_id"] not in [s["id"] for s in get_subjects()]:
+        error = "Please select a subject."
+    elif not data["topic"] or len(data["topic"]) > 150:
+        error = "Please enter a topic of up to 150 characters."
+    else:
+        try:
+            data["study_date"] = date.fromisoformat(data["study_date"]).isoformat()
+            start = time.fromisoformat(data["start_time"])
+            end = time.fromisoformat(data["end_time"])
+            data["start_time"] = start.strftime("%H:%M")
+            data["end_time"] = end.strftime("%H:%M")
+            if data["end_time"] <= data["start_time"]:
+                error = "End time must be after start time."
+        except ValueError:
+            error = "Please enter a valid date and time."
+
+    return data, error
+
+
+@app.route("/planner", methods=["GET", "POST"])
+def study_planner():
+    item = {}
+    if request.method == "POST":
+        item, error = read_session_form()
+        if error:
+            flash(error, "danger")
+        else:
+            db = get_db()
+            db.execute(
+                "INSERT INTO study_sessions (subject_id, topic, study_date, start_time, end_time) VALUES (?, ?, ?, ?, ?)",
+                (item["subject_id"], item["topic"], item["study_date"], item["start_time"], item["end_time"]),
+            )
+            db.commit()
+            flash("Study session added.", "success")
+            return redirect(url_for("study_planner"))
+
+    rows = get_db().execute("""
+        SELECT study_sessions.*, subjects.name AS subject_name
+        FROM study_sessions
+        LEFT JOIN subjects ON subjects.id = study_sessions.subject_id
+        ORDER BY study_date, start_time
+    """).fetchall()
+
+    today = date.today().isoformat()
+    upcoming = [row for row in rows if row["study_date"] >= today]
+    past = [row for row in rows if row["study_date"] < today]
+    return render_template("study_planner.html", item=item, subjects=get_subjects(), upcoming=upcoming, past=past)
+
+
+@app.route("/planner/<int:session_id>/edit", methods=["GET", "POST"])
+def edit_session(session_id):
+    item = get_session(session_id)
+    if request.method == "POST":
+        item, error = read_session_form()
+        if error:
+            flash(error, "danger")
+        else:
+            db = get_db()
+            db.execute(
+                """UPDATE study_sessions SET subject_id = ?, topic = ?, study_date = ?,
+                   start_time = ?, end_time = ? WHERE id = ?""",
+                (item["subject_id"], item["topic"], item["study_date"], item["start_time"], item["end_time"], session_id),
+            )
+            db.commit()
+            flash("Study session updated.", "success")
+            return redirect(url_for("study_planner"))
+    return render_template("edit_session.html", item=item, subjects=get_subjects())
+
+
+@app.route("/planner/<int:session_id>/delete", methods=["POST"])
+def delete_session(session_id):
+    get_session(session_id)
+    db = get_db()
+    db.execute("DELETE FROM study_sessions WHERE id = ?", (session_id,))
+    db.commit()
+    flash("Study session deleted.", "success")
+    return redirect(url_for("study_planner"))
 
 
 # ---------- Subjects ----------
